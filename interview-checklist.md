@@ -35,11 +35,17 @@ Some answers come from what **you** built, and some from the full FinnacleDesk y
 
 For each question, write two or three sentences in your own words, with one real number or file name from your build.
 
-1.
-2.
-3.
-4.
-5.
-6.
-7.
-8.
+1. Architecture: My project uses a FastAPI server and a chat interface, with handle() coordinating the request. Module 1 added Gemini integration, and Module 2 added handbook retrieval.
+
+2. Answer correctness: I implemented handbook search in handbook_search.py, using vector similarity and top-k retrieval. The index contains 12 rules, and the test query about the meal limit returned FIN-001 with a similarity score of 0.72.
+
+4. Model API failure: In gemini_client.py, I implemented a maximum of 3 attempts with exponential backoff. During testing, Gemini returned HTTP 429 twice before succeeding on the third attempt.
+
+5. Data sent to the model: In gemini_client.py, I pass message_text as the model input and provide the system instruction separately. The API key is read from GEMINI_API_KEY in the environment.
+
+6. Data structures and algorithms: Module 2 uses vector similarity search with top-k retrieval to find relevant handbook rules. It also uses a set of retrieved rule IDs to prevent the answer from citing rules that were not returned by the search.
+
+7. Cost and latency: My Module 1 test returned 82 total tokens and took 5.64 seconds. Module 2's handbook search took 1.17 seconds in one logged request; I have not verified the monetary cost.
+
+8. What I built: I implemented Gemini integration in Module 1 and handbook search in Module 2, including rule splitting, retrieval and rule-ID validation. My local Git tag module-1 marks the first module; I still need to verify the Module 2 commit and tag.
+
