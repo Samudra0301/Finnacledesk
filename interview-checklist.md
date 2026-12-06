@@ -35,17 +35,27 @@ Some answers come from what **you** built, and some from the full FinnacleDesk y
 
 For each question, write two or three sentences in your own words, with one real number or file name from your build.
 
-1. Architecture: My project uses a FastAPI server and a chat interface, with handle() coordinating the request. Module 1 added Gemini integration, and Module 2 added handbook retrieval.
+### 1. Architecture
+My project uses a FastAPI server and a chat interface, with `handle()` coordinating incoming requests. Module 1 introduced Gemini integration, while Module 2 implemented handbook retrieval. I also worked on the expense-claims functionality by developing an MCP tool named `get_my_expense_claims` in `server.py`.
 
-2. Answer correctness: I implemented handbook search in handbook_search.py, using vector similarity and top-k retrieval. The index contains 12 rules, and the test query about the meal limit returned FIN-001 with a similarity score of 0.72.
+### 2. Answer Correctness
+I implemented handbook search in `handbook_search.py` using vector similarity and top-k retrieval. The index contains 12 rules, and a test query regarding the meal limit successfully retrieved FIN-001 with a similarity score of 0.72.
 
-4. Model API failure: In gemini_client.py, I implemented a maximum of 3 attempts with exponential backoff. During testing, Gemini returned HTTP 429 twice before succeeding on the third attempt.
+### 3. Restrictions and Controls
+I implemented access controls for the expense-claims tool to ensure that the model cannot provide an employee ID as an input argument. Instead, the employee's identity is extracted from the request metadata (`_meta`). I also handled cases where employee metadata is missing, preventing unauthorized access to another employee's expense records.
 
-5. Data sent to the model: In gemini_client.py, I pass message_text as the model input and provide the system instruction separately. The API key is read from GEMINI_API_KEY in the environment.
+### 4. Model API Failure
+In `gemini_client.py`, I implemented a maximum of three API attempts with exponential backoff. During testing, Gemini returned HTTP 429 errors twice before successfully responding on the third attempt.
 
-6. Data structures and algorithms: Module 2 uses vector similarity search with top-k retrieval to find relevant handbook rules. It also uses a set of retrieved rule IDs to prevent the answer from citing rules that were not returned by the search.
+### 5. Data Sent to the Model
+In `gemini_client.py`, I pass `message_text` as the model input and provide the system instruction separately. The API key is securely retrieved from the `GEMINI_API_KEY` environment variable. For expense-claims retrieval, I used `expense_claims.csv` as the data source and obtained employee identity from the `_meta` field in the request rather than accepting it as a model-provided argument.
 
-7. Cost and latency: My Module 1 test returned 82 total tokens and took 5.64 seconds. Module 2's handbook search took 1.17 seconds in one logged request; I have not verified the monetary cost.
+### 6. Data Structures and Algorithms
+Module 2 uses vector similarity search with top-k retrieval to identify relevant handbook rules. It also maintains a set of retrieved rule IDs to ensure that the model cannot cite rules that were not returned by the search.
 
-8. What I built: I implemented Gemini integration in Module 1 and handbook search in Module 2, including rule splitting, retrieval and rule-ID validation. My local Git tag module-1 marks the first module; I still need to verify the Module 2 commit and tag.
+### 7. Cost and Latency
+My Module 1 test returned 82 total tokens and took 5.64 seconds. Module 2's handbook search took 1.17 seconds in one logged request. Since the expense-claims tool reads data from a local CSV file, it does not introduce additional Gemini token usage. However, I have not formally measured its execution latency or verified the monetary cost of the overall implementation.
+
+### 8. What I Built
+I implemented Gemini integration in Module 1 and handbook search in Module 2, including rule splitting, retrieval, and rule-ID validation. Additionally, I developed the `get_my_expense_claims` MCP tool for retrieving employee-specific expense records, implemented employee metadata validation, and sorted claims by expense date in descending order. I tested the expense-claims functionality using employees E017 and E012. The module-level tests passed 7/7, and the overall project checks passed 8/8. My local Git tag `module-1` marks the first module, although I still need to verify the Module 2 commit and tag.
 
