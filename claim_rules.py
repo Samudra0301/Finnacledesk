@@ -3,6 +3,7 @@
 claim_decision.py (given) gathers everything this function needs and calls it.
 """
 
+import re
 from datetime import date
 
 
@@ -29,73 +30,32 @@ def decide_claim(claim: dict, rules: dict, earlier_claims: list[dict], today: da
       limit known for the grade): anything not clearly fine goes to a person, never to approval.
     Each check is {"rule_id": ..., "name": ..., "checked": "<what was compared>", "passed": True/False}.
     """
-    # Step 1: Parse the expense_date string to a datetime.date object
-    from datetime import datetime
-    expense_date = datetime.strptime(claim["expense_date"], "%Y-%m-%d").date()
-    
-    # Step 2: Build a set of normalized (vendor, date) pairs for duplicate detection
-    def normalize_vendor(vendor: str) -> str:
-        """Normalize vendor: uppercase, collapse multiple spaces to one."""
-        return " ".join(vendor.strip().upper().split())
-    
-    earlier_set = {(normalize_vendor(c["vendor"]), c["expense_date"]) for c in earlier_claims}
-    
-    # Initialize the checks list
-    checks = []
-    
-    # Step 3: Check FIN-008 duplicate rule
-    normalized_vendor = normalize_vendor(claim["vendor"])
-    is_duplicate = (normalized_vendor, claim["expense_date"]) in earlier_set
-    checks.append({
-        "rule_id": "FIN-001",
-        "name": "Meal limit for grade",
-        "checked": "",  # Will fill this in Step 5
-        "passed": True  # Will update in Step 5
-    })
-    checks.append({
-        "rule_id": "FIN-003",
-        "name": "Expense within deadline",
-        "checked": "",  # Will fill this in Step 4
-        "passed": True  # Will update in Step 4
-    })
-    checks.append({
-        "rule_id": "FIN-008",
-        "name": "Not a duplicate",
-        "checked": f"vendor '{claim['vendor']}' on {claim['expense_date']}" + (
-            f" matches earlier claim" if is_duplicate else " is unique"
-        ),
-        "passed": not is_duplicate
-    })
-    
-    if is_duplicate:
-        return {"decision": "refused", "decided_by": "FIN-008", "checks": checks}
-    
-    # Step 4: Check FIN-003 deadline rule
-    days_old = (today - expense_date).days
-    max_age_days = rules["max_age_days"]
-    within_deadline = days_old <= max_age_days
-    checks[1]["checked"] = f"{days_old} days old (expense {claim['expense_date']}, today {today}), limit {max_age_days} days"
-    checks[1]["passed"] = within_deadline
-    
-    if not within_deadline:
-        return {"decision": "refused", "decided_by": "FIN-003", "checks": checks}
-    
-    # Step 5: Check FIN-001 meal limit rule
-    grade = claim["grade"]
-    meal_limits = rules["meal_limit"]
+    def key(vendor: str, day: str) -> tuple[str, str]:
+        return re.sub(r"\s+", " ", vendor.strip()).lower(), day
+
     amount = float(claim["amount"])
-    
-    if grade in meal_limits:
-        limit = meal_limits[grade]
-        within_limit = amount <= limit
-        checks[0]["checked"] = f"₹{amount:,.2f} against limit ₹{limit:,.2f} for grade {grade}"
-        checks[0]["passed"] = within_limit
-    else:
-        checks[0]["checked"] = f"grade '{grade}' not found in meal limits"
-        checks[0]["passed"] = False
-    
-    # Step 6: Decide the final decision
-    if all(c["passed"] for c in checks):
+    expense_date = date.fromisoformat(claim["expense_date"])
+    limit = rules["meal_limit"].get(str(claim.get("grade") or ""))
+    seen = {key(c["vendor"], c["expense_date"]) for c in earlier_claims}  # one lookup per claim
+
+    age = (today - expense_date).days
+    duplicate = key(claim["vendor"], claim["expense_date"]) in seen
+    checks = [
+        {"rule_id": "FIN-001", "name": "Meal within your grade's limit",
+         "checked": f"₹{amount:,.0f} against the grade {claim.get('grade') or 'unknown'} limit of "
+                    + (f"₹{limit:,.0f}" if limit is not None else "(none found)"),
+         "passed": limit is not None and amount <= limit},
+        {"rule_id": "FIN-003", "name": "Claimed within the deadline",
+         "checked": f"{age} days old on {today.isoformat()}; the limit is {rules['max_age_days']} days",
+         "passed": 0 <= age <= rules["max_age_days"]},
+        {"rule_id": "FIN-008", "name": "Not already claimed",
+         "checked": f"{claim['vendor']} on {claim['expense_date']}: " + ("already claimed" if duplicate else "no earlier claim"),
+         "passed": not duplicate},
+    ]
+    if duplicate:
+        return {"decision": "refused", "decided_by": "FIN-008", "checks": checks}
+    if not checks[1]["passed"]:
+        return {"decision": "refused", "decided_by": "FIN-003", "checks": checks}
+    if checks[0]["passed"]:
         return {"decision": "approved", "decided_by": "AUTO-001", "checks": checks}
-    else:
-        return {"decision": "manager_review", "decided_by": "", "checks": checks}
+    return {"decision": "manager_review", "decided_by": "", "checks": checks}
